@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>競艇AI PWA Lite</title>
+    <style>
+        /* --- リセット & 基本設定 --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #121212;
+            color: #E0E0E0;
+            padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 80px) 8px;
+            font-size: 14px;
+            line-height: 1.4;
+            user-select: none;
+        }
+
+        /* --- ユーティリティ --- */
+        .hidden { display: none !important; }
+
+        /* --- ヘッダー・ナビゲーション --- */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #2D2D2D;
+        }
+
+        h1 {
+            font-size: 18px;
+            font-weight: bold;
+            color: #FFF;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        /* --- ボタン共通スタイル --- */
+        .btn {
+            background-color: #2D2D2D;
+            color: #E0E0E0;
+            border: 1px solid #404040;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+        .btn:active { background-color: #404040; }
+        .btn-danger { background-color: #A12A2A; border-color: #C0392B; color: #FFF; }
+        .btn-danger:active { background-color: #C0392B; }
+        .btn-primary { background-color: #1E6091; border-color: #1A75FF; color: #FFF; }
+        .btn-primary:active { background-color: #1A75FF; }
+
+        /* --- セグメントコントロール（AI選択・風向など） --- */
+        .segment-container {
+            display: flex;
+            background-color: #1E1E1E;
+            border: 1px solid #2D2D2D;
+            border-radius: 8px;
+            padding: 2px;
+            margin-bottom: 12px;
+        }
+        .segment-item {
+            flex: 1;
+            text-align: center;
+        }
+        .segment-item input[type="radio"] {
+            display: none;
+        }
+        .segment-item label {
+            display: block;
+            padding: 8px 4px;
+            font-size: 13px;
+            font-weight: bold;
+            border-radius: 6px;
+            color: #888;
+            cursor: pointer;
+        }
+        .segment-item input[type="radio"]:checked + label {
+            background-color: #333;
+            color: #FFF;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+        }
+        .ai-selector .segment-item input[type="radio"]:checked + label {
+            background-color: #1E6091;
+            color: #FFF;
+        }
+
+        /* --- グリッドレイアウト（レース・気象情報） --- */
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .form-group label {
+            font-size: 11px;
+            color: #888;
+            font-weight: bold;
+        }
+        /* iOSでのフォーカスズームを防ぐためフォントサイズは16px指定 */
+        input[type="text"], input[type="number"], select, textarea {
+            background-color: #1E1E1E;
+            border: 1px solid #2D2D2D;
+            border-radius: 6px;
+            color: #FFF;
+            padding: 8px;
+            font-size: 16px; 
+            width: 100%;
+            outline: none;
+        }
+        input:focus, select:focus, textarea:focus {
+            border-color: #1E6091;
+        }
+
+        /* bodyのuser-select:noneを上書き（入力欄内でテキスト選択・コピーを許可） */
+        input, select, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        /* number inputのスピナー矢印を非表示（ずれ・誤タップ防止） */
+        input[type=number]::-webkit-outer-spin-button,
+        input[type=number]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        .weather-detail-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        /* --- メイン入力テーブル（6艇） --- */
+        .table-container {
+            width: 100%;
+            margin-bottom: 12px;
+            overflow-x: hidden;
+        }
+        .row-header {
+            display: grid;
+            grid-template-columns: 36px 52px 52px 52px 1fr 85px;
+            gap: 4px;
+            padding: 4px 0;
+            font-size: 11px;
+            color: #888;
+            font-weight: bold;
+            text-align: center;
+        }
+        .boat-row-container {
+            border-bottom: 1px solid #1A1A1A;
+            padding: 6px 0;
+        }
+        .boat-main-row {
+            display: grid;
+            grid-template-columns: 36px 52px 52px 52px 1fr 85px;
+            gap: 4px;
+            align-items: center;
+        }
+
+        /* 艇番スタイル */
+        .boat-num {
+            height: 34px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 15px;
+            position: relative;
+        }
+        .b1 { background-color: #FFFFFF; color: #000000; }
+        .b2 { background-color: #1C1C1C; color: #FFFFFF; border: 1px solid #444; }
+        .b3 { background-color: #E63946; color: #FFFFFF; }
+        .b4 { background-color: #1D3557; color: #FFFFFF; }
+        .b5 { background-color: #FFB703; color: #000000; }
+        .b6 { background-color: #2A9D8F; color: #FFFFFF; }
+
+        .rank-badge {
+            font-size: 9px;
+            position: absolute;
+            bottom: -2px;
+            right: -2px;
+            background: #FF4D4D;
+            color: #FFF;
+            border-radius: 4px;
+            padding: 1px 3px;
+            line-height: 1;
+            font-weight: bold;
+            display: none;
+        }
+        .rank-badge.st-rank {
+            background: #3A86FF;
+            left: -2px;
+            right: auto;
+        }
+        .rank-badge.mawari-rank {
+            background: #2A9D8F; /* ティール：周り足T順位 */
+            top: -2px;
+            bottom: auto;
+            right: auto;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* テーブル内インプット */
+        .boat-main-row input {
+            padding: 6px 4px;
+            text-align: center;
+            font-size: 16px; /* iOSズーム防止: 16px未満だと自動ズームが発生しカーソルがずれる */
+        }
+
+        /* ミニセグメント（気配・F用） */
+        .mini-segment {
+            display: flex;
+            background-color: #1E1E1E;
+            border: 1px solid #2D2D2D;
+            border-radius: 6px;
+            padding: 1px;
+            height: 32px;
+        }
+        .mini-segment .item {
+            flex: 1;
+            text-align: center;
+        }
+        .mini-segment input { display: none !important; }
+        .mini-segment label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            font-size: 12px;
+            font-weight: bold;
+            color: #666;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .mini-segment input:checked + label {
+            background-color: #3A3A3A;
+            color: #FFF;
+        }
+        /* 気配特化色 */
+        .keihai-segment input:checked + label { background-color: #D4A373; color: #000; }
+        /* F特化色（F0=ニュートラル灰, F1=注意アンバー, F2=危険レッド） */
+        .f-segment input[value="F0"]:checked + label { background-color: #3A3A3A; color: #AAA; }
+        .f-segment input[value="F1"]:checked + label { background-color: #C97700; color: #FFF; }
+        .f-segment input[value="F2"]:checked + label { background-color: #E63946; color: #FFF; }
+
+        /* --- 詳細入力（折りたたみ） --- */
+        .detail-row {
+            display: grid; /* ← これが抜けていると4列グリッドが効かず縦積みになる */
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 6px;
+            padding: 6px;
+            background-color: #161616;
+            border-radius: 6px;
+            border: 1px dashed #2D2D2D;
+        }
+        .detail-row .form-group input {
+            font-size: 16px; /* iOSズーム防止 */
+            padding: 4px;
+        }
+
+        /* --- NotebookLM自由入力欄 --- */
+        .notebook-section {
+            margin-top: 8px;
+            margin-bottom: 16px;
+        }
+        .notebook-section textarea {
+            height: 80px;
+            font-size: 16px; /* 14pxだとiOSズームが発生するため修正 */
+            resize: none;
+        }
+
+        /* --- 固定フッターアクション --- */
+        .footer-actions {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background-color: rgba(18, 18, 18, 0.95);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px) 16px;
+            border-top: 1px solid #2D2D2D;
+            display: flex;
+            justify-content: center;
+            z-index: 100;
+        }
+        .btn-generate {
+            width: 100%;
+            max-width: 500px;
+            height: 50px;
+            font-size: 16px;
+            border-radius: 25px;
+            box-shadow: 0 4px 12px rgba(30, 96, 145, 0.4);
+        }
+
+        /* --- トースト通知 --- */
+        .toast {
+            position: fixed;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.85);
+            color: #FFF;
+            padding: 12px 24px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            border: 1px solid #444;
+            text-align: center;
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>競艇AI PWA Lite</h1>
+        <div class="header-actions">
+            <button class="btn" id="btnToggleDetail">詳細表示</button>
+            <button class="btn btn-danger" id="btnReset">リセット</button>
+        </div>
+    </header>
+
+    <div class="segment-container ai-selector">
+        <div class="segment-item">
+            <input type="radio" id="ai_chatgpt" name="ai_model" value="ChatGPT" checked>
+            <label for="ai_chatgpt">ChatGPT</label>
+        </div>
+        <div class="segment-item">
+            <input type="radio" id="ai_claude" name="ai_model" value="Claude">
+            <label for="ai_claude">Claude</label>
+        </div>
+        <div class="segment-item">
+            <input type="radio" id="ai_gemini" name="ai_model" value="Gemini">
+            <label for="ai_gemini">Gemini</label>
+        </div>
+        <div class="segment-item">
+            <input type="radio" id="ai_grok" name="ai_model" value="Grok">
+            <label for="ai_grok">Grok</label>
+        </div>
+    </div>
+
+    <div class="info-grid">
+        <div class="form-group">
+            <label>レース場</label>
+            <select id="st_place">
+                <option value="">選択...</option>
+                <option value="桐生">桐生</option><option value="戸田">戸田</option><option value="江戸川">江戸川</option>
+                <option value="平和島">平和島</option><option value="多摩川">多摩川</option><option value="浜名湖">浜名湖</option>
+                <option value="蒲郡">蒲郡</option><option value="常滑">常滑</option><option value="津">津</option>
+                <option value="三国">三国</option><option value="びわこ">びわこ</option><option value="住之江">住之江</option>
+                <option value="尼崎">尼崎</option><option value="鳴門">鳴門</option><option value="丸亀">丸亀</option>
+                <option value="児島">児島</option><option value="宮島">宮島</option><option value="徳山">徳山</option>
+                <option value="下関">下関</option><option value="若松">若松</option><option value="芦屋">芦屋</option>
+                <option value="福岡">福岡</option><option value="唐津">唐津</option><option value="大村">大村</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>レース番号</label>
+            <select id="st_race_num">
+                <option value="">選択...</option>
+                <script>
+                    for(let i=1; i<=12; i++) {
+                        document.write(`<option value="${i}">${i}R</option>`);
+                    }
+                </script>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>進入予想</label>
+            <input type="text" id="st_course" placeholder="123/456">
+        </div>
+    </div>
+
+    <div class="weather-detail-grid">
+        <div class="form-group">
+            <label>風向</label>
+            <select id="st_wind_dir">
+                <option value="無風">無風</option>
+                <option value="追い風">追い風</option>
+                <option value="向かい風">向かい風</option>
+                <option value="左横風">左横風</option>
+                <option value="右横風">右横風</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>風速(m)</label>
+            <input type="number" id="st_wind_speed" step="1" min="0" placeholder="0">
+        </div>
+        <div class="form-group">
+            <label>波高(cm)</label>
+            <input type="number" id="st_wave" step="1" min="0" placeholder="0">
+        </div>
+    </div>
+
+    <div class="table-container">
+        <div class="row-header">
+            <div>艇</div>
+            <div>展示T</div>
+            <div>周り足T</div>
+            <div>展示ST</div>
+            <div>気配</div>
+            <div>F</div>
+        </div>
+
+        <div id="boatRowsContainer">
+            </div>
+    </div>
+
+    <div class="notebook-section">
+        <div class="form-group">
+            <label>NotebookLM / 直前メモ（自由入力）</label>
+            <textarea id="st_memo" placeholder="例：&#13;1号艇 モーター上位&#13;4号艇 伸び型節イチ候補"></textarea>
+        </div>
+    </div>
+
+    <div class="footer-actions">
+        <button class="btn btn-primary btn-generate" id="btnGenerate">AI分析用プロンプト生成</button>
+    </div>
+
+    <div class="toast" id="toast">コピー完了</div>
+
+    <script>
+        // --- データ構造定義 (将来の拡張を見据えたデータマネージャー) ---
+        const RaceDataManager = {
+            // スキーマの初期化
+            getEmptyData() {
+                const data = {
+                    aiModel: 'ChatGPT',
+                    place: '',
+                    raceNum: '',
+                    course: '',
+                    windDir: '無風',
+                    windSpeed: '',
+                    wave: '',
+                    memo: '',
+                    boats: {}
+                };
+                for (let i = 1; i <= 6; i++) {
+                    data.boats[i] = {
+                        exTime: '',
+                        exSt: '',
+                        mawariFtTime: '',
+                        keihai: '○',
+                        foul: 'F0',
+                        // 詳細データ
+                        loopTime: '',
+                        turnFoot: '',
+                        straightTime: '',
+                        tilt: ''
+                    };
+                }
+                return data;
+            },
+
+            // 保存
+            save(data) {
+                localStorage.setItem('boat_race_ai_lite_data', JSON.stringify(data));
+            },
+
+            // 読込
+            load() {
+                const saved = localStorage.getItem('boat_race_ai_lite_data');
+                if (!saved) return this.getEmptyData();
+                try {
+                    // 既存データ構造に新しい項目がない場合のフォールバックマージ
+                    return Object.assign({}, this.getEmptyData(), JSON.parse(saved));
+                } catch(e) {
+                    return this.getEmptyData();
+                }
+            }
+        };
+
+        let currentRace = RaceDataManager.getEmptyData(); // 毎回初期値でスタート（前回入力を引き継がない）
+        let showDetails = false;
+
+        // --- DOMの動的構築 (6艇分) ---
+        const container = document.getElementById('boatRowsContainer');
+        for (let i = 1; i <= 6; i++) {
+            const rowHtml = `
+                <div class="boat-row-container" data-boat="${i}">
+                    <div class="boat-main-row">
+                        <div class="boat-num b${i}">
+                            ${i}
+                            <span class="rank-badge ex-rank" id="ex_rank_${i}"></span>
+                            <span class="rank-badge st-rank" id="st_rank_${i}"></span>
+                            <span class="rank-badge mawari-rank" id="mawari_rank_${i}"></span>
+                        </div>
+                        <div>
+                            <input type="number" class="input-ex-time" step="0.01" min="6.00" max="7.50" placeholder="6.80" data-boat="${i}">
+                        </div>
+                        <div>
+                            <input type="number" class="input-mawarift" step="0.01" min="10.00" max="14.00" placeholder="11.50" data-boat="${i}">
+                        </div>
+                        <div>
+                            <input type="text" inputmode="decimal" class="input-ex-st" placeholder="0.15" data-boat="${i}">
+                        </div>
+                        <div>
+                            <div class="mini-segment keihai-segment">
+                                ${['◎', '○', '△', '×'].map(k => `
+                                    <div class="item">
+                                        <input type="radio" id="k_${i}_${k}" name="keihai_${i}" value="${k}" data-boat="${i}" class="radio-keihai" ${k==='○'?'checked':''}>
+                                        <label for="k_${i}_${k}">${k}</label>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div>
+                            <div class="mini-segment f-segment">
+                                ${['F0', 'F1', 'F2'].map(f => `
+                                    <div class="item">
+                                        <input type="radio" id="f_${i}_${f}" name="foul_${i}" value="${f}" data-boat="${i}" class="radio-foul" ${f==='F0'?'checked':''}>
+                                        <label for="f_${i}_${f}">${f}</label>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="detail-row hidden" id="detail_row_${i}">
+                        <div class="form-group">
+                            <label>周回T</label>
+                            <input type="number" class="input-loop" step="0.01" placeholder="36.5" data-boat="${i}">
+                        </div>
+                        <div class="form-group">
+                            <label>まわり足</label>
+                            <input type="number" class="input-turn" step="0.01" placeholder="6.5" data-boat="${i}">
+                        </div>
+                        <div class="form-group">
+                            <label>直線T</label>
+                            <input type="number" class="input-straight" step="0.01" placeholder="6.5" data-boat="${i}">
+                        </div>
+                        <div class="form-group">
+                            <label>チルト</label>
+                            <select class="select-tilt" data-boat="${i}">
+                                <option value="-0.5">-0.5</option>
+                                <option value="0" selected>0.0</option>
+                                <option value="0.5">+0.5</option>
+                                <option value="1.0">+1.0</option>
+                                <option value="1.5">+1.5</option>
+                                <option value="2.0">+2.0</option>
+                                <option value="3.0">+3.0</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', rowHtml);
+        }
+
+        // --- UIへのデータ反映関数 ---
+        function renderAllData() {
+            // 基本情報
+            document.querySelector(`input[name="ai_model"][value="${currentRace.aiModel}"]`).checked = true;
+            document.getElementById('st_place').value = currentRace.place;
+            document.getElementById('st_race_num').value = currentRace.raceNum;
+            document.getElementById('st_course').value = currentRace.course;
+            document.getElementById('st_wind_dir').value = currentRace.windDir;
+            document.getElementById('st_wind_speed').value = currentRace.windSpeed;
+            document.getElementById('st_wave').value = currentRace.wave;
+            document.getElementById('st_memo').value = currentRace.memo;
+
+            // 艇ごとの情報
+            for (let i = 1; i <= 6; i++) {
+                const b = currentRace.boats[i];
+                const row = document.querySelector(`.boat-row-container[data-boat="${i}"]`);
+                
+                row.querySelector('.input-ex-time').value = b.exTime;
+                row.querySelector('.input-ex-st').value = b.exSt;
+                row.querySelector('.input-mawarift').value = b.mawariFtTime || '';
+                row.querySelector(`.radio-keihai[value="${b.keihai}"]`).checked = true;
+                row.querySelector(`.radio-foul[value="${b.foul}"]`).checked = true;
+                
+                // 詳細項目
+                row.querySelector('.input-loop').value = b.loopTime;
+                row.querySelector('.input-turn').value = b.turnFoot;
+                row.querySelector('.input-straight').value = b.straightTime;
+                row.querySelector('.select-tilt').value = b.tilt || "0";
+            }
+            updateRanks();
+        }
+
+        // --- リアルタイム展示タイム・ST・周り足T順位算出 ---
+        function updateRanks() {
+            const times = [];
+            const sts = [];
+            const mawaris = [];
+
+            for (let i = 1; i <= 6; i++) {
+                const row = document.querySelector(`.boat-row-container[data-boat="${i}"]`);
+                const t = parseFloat(row.querySelector('.input-ex-time').value);
+                const s = parseFloat(row.querySelector('.input-ex-st').value);
+                const m = parseFloat(row.querySelector('.input-mawarift').value);
+
+                if (!isNaN(t)) times.push({ boat: i, val: t });
+                if (!isNaN(s)) sts.push({ boat: i, val: s });
+                if (!isNaN(m)) mawaris.push({ boat: i, val: m });
+
+                // 一旦非表示
+                document.getElementById(`ex_rank_${i}`).style.display = 'none';
+                document.getElementById(`st_rank_${i}`).style.display = 'none';
+                document.getElementById(`mawari_rank_${i}`).style.display = 'none';
+            }
+
+            // 展示タイム順位計算 (昇順)
+            times.sort((a, b) => a.val - b.val);
+            times.forEach((item, index) => {
+                const badge = document.getElementById(`ex_rank_${item.boat}`);
+                badge.innerText = `展${index + 1}`;
+                badge.style.display = 'block';
+            });
+
+            // 展示ST順位計算
+            sts.sort((a, b) => a.val - b.val);
+            sts.forEach((item, index) => {
+                const badge = document.getElementById(`st_rank_${item.boat}`);
+                badge.innerText = `ST${index + 1}`;
+                badge.style.display = 'block';
+            });
+
+            // 周り足T順位計算 (昇順)
+            mawaris.sort((a, b) => a.val - b.val);
+            mawaris.forEach((item, index) => {
+                const badge = document.getElementById(`mawari_rank_${item.boat}`);
+                badge.innerText = `周${index + 1}`;
+                badge.style.display = 'block';
+            });
+        }
+
+        // --- イベントリスナー設定（変更時の自動保存） ---
+        function bindAutoSave() {
+            const syncData = () => {
+                currentRace.aiModel = document.querySelector('input[name="ai_model"]:checked').value;
+                currentRace.place = document.getElementById('st_place').value;
+                currentRace.raceNum = document.getElementById('st_race_num').value;
+                currentRace.course = document.getElementById('st_course').value;
+                currentRace.windDir = document.getElementById('st_wind_dir').value;
+                currentRace.windSpeed = document.getElementById('st_wind_speed').value;
+                currentRace.wave = document.getElementById('st_wave').value;
+                currentRace.memo = document.getElementById('st_memo').value;
+
+                for (let i = 1; i <= 6; i++) {
+                    const row = document.querySelector(`.boat-row-container[data-boat="${i}"]`);
+                    currentRace.boats[i].exTime = row.querySelector('.input-ex-time').value;
+                    currentRace.boats[i].exSt = row.querySelector('.input-ex-st').value;
+                    currentRace.boats[i].mawariFtTime = row.querySelector('.input-mawarift').value;
+                    currentRace.boats[i].keihai = row.querySelector(`.radio-keihai:checked`).value;
+                    currentRace.boats[i].foul = row.querySelector(`.radio-foul:checked`).value;
+                    
+                    currentRace.boats[i].loopTime = row.querySelector('.input-loop').value;
+                    currentRace.boats[i].turnFoot = row.querySelector('.input-turn').value;
+                    currentRace.boats[i].straightTime = row.querySelector('.input-straight').value;
+                    currentRace.boats[i].tilt = row.querySelector('.select-tilt').value;
+                }
+                RaceDataManager.save(currentRace);
+            };
+
+            // 全ての入力を監視
+            document.querySelectorAll('input, select, textarea').forEach(el => {
+                el.addEventListener('input', () => {
+                    if(el.classList.contains('input-ex-time') || el.classList.contains('input-ex-st') || el.classList.contains('input-mawarift')) {
+                        updateRanks();
+                    }
+                    syncData();
+                });
+                el.addEventListener('change', syncData);
+            });
+        }
+
+        // 詳細表示のトグル切替
+        document.getElementById('btnToggleDetail').addEventListener('click', () => {
+            showDetails = !showDetails;
+            document.querySelectorAll('.detail-row').forEach(row => {
+                if (showDetails) row.classList.remove('hidden');
+                else row.classList.add('hidden');
+            });
+            document.getElementById('btnToggleDetail').innerText = showDetails ? "詳細非表示" : "詳細表示";
+        });
+
+        // 全リセット
+        document.getElementById('btnReset').addEventListener('click', () => {
+            if (confirm('すべての入力データをリセットしますか？')) {
+                currentRace = RaceDataManager.getEmptyData();
+                RaceDataManager.save(currentRace);
+                renderAllData();
+            }
+        });
+
+        // --- トースト表示ユーティリティ ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        // --- プロンプト生成エンジン ---
+        document.getElementById('btnGenerate').addEventListener('click', () => {
+            const ai = currentRace.aiModel;
+
+            // 最低限の入力チェック：展示Tが1艇も入力されていなければ警告
+            const hasAnyExTime = Object.values(currentRace.boats).some(b => b.exTime !== '');
+            if (!hasAnyExTime) {
+                showToast('⚠ 展示タイムを入力してください');
+                return;
+            }
+            
+            // 展示順位のテキスト化用一時集計
+            const bList = [];
+            for(let i=1; i<=6; i++) {
+                const exStRaw = (currentRace.boats[i].exSt || '').trim().toUpperCase();
+                const exStNum = (exStRaw === 'F' || exStRaw === '') ? 99 : (parseFloat(exStRaw) || 99);
+                bList.push({
+                    id: i,
+                    t: parseFloat(currentRace.boats[i].exTime) || 99,
+                    s: exStNum,
+                    isFlying: exStRaw === 'F'
+                });
+            }
+            const tSorted = [...bList].sort((a,b)=>a.t-b.t).map(x=>x.id);
+            const sSorted = [...bList].sort((a,b)=>a.s-b.s).map(x=>x.id);
+
+            // 艇情報テキストブロック作成
+            let boatDataText = "";
+            for(let i=1; i<=6; i++) {
+                const b = currentRace.boats[i];
+                const tRank = tSorted.indexOf(i) + 1;
+                const exStRaw = (b.exSt || '').trim().toUpperCase();
+                const isFlying = exStRaw === 'F';
+                const sRank = sSorted.indexOf(i) + 1;
+                const stDisplay = isFlying ? 'F(フライング)' : (b.exSt || '未入力');
+                const stRankDisplay = isFlying ? '' : `(${sRank}位)`;
+                boatDataText += `[${i}号艇] 展示T:${b.exTime || '未入力'}(${tRank}位), 展示ST:${stDisplay}${stRankDisplay}, 周り足T:${b.mawariFtTime || '未入力'}, 気配:${b.keihai}, 事故数:${b.foul}`;
+                if(showDetails && b.loopTime) {
+                    boatDataText += ` [詳細T] 周回:${b.loopTime}, まわり足:${b.turnFoot}, 直線:${b.straightTime}, チルト:${b.tilt}`;
+                }
+                boatDataText += `\n`;
+            }
+
+            // コンテキスト共通基盤
+            let prompt = `あなたはプロの競艇予想AIです。以下の直前レースデータに基づき、回収率と的中率を最大化する予想を生成してください。
+
+【レース基本情報】
+場名：${currentRace.place || '未指定'}
+レース：${currentRace.raceNum ? currentRace.raceNum + 'R' : '未指定'}
+予想進入：${currentRace.course || '枠なり想定'}
+気象：${currentRace.windDir} 風速${currentRace.windSpeed || 0}m 波高${currentRace.wave || 0}cm
+
+【直前気配・展示データ】
+${boatDataText}
+【NotebookLM・現地記者メモ】
+${currentRace.memo || '特記事項なし'}
+
+`;
+
+            // AI特化最適化プロンプト付与
+            if (ai === 'ChatGPT') {
+                prompt += `【分析出力制約】
+客観的データや展示、進入、気象などの「事実」に基づいた分析を7割、レース展開やスリット後の攻防などの「展開予想」を3割の比率で構成してください。
+出力は必ず以下のフォーマットを厳守してください。
+
+■本命
+■対抗
+■穴
+■消し艇
+■1号艇信頼度
+(A〜Eで評価)
+■4号艇攻撃力
+(A〜Eで評価)
+■波乱度
+(A〜Eで評価)
+■推奨買い目
+・本命（3点以内）
+・穴（3点以内）`;
+            } 
+            else if (ai === 'Claude') {
+                prompt += `【分析出力制約】
+特に「NotebookLM・現地記者メモ」の定性情報と、各艇の展示タイム・オリジナル展示データの相関関係を高度に長文解析してください。
+タイムに出ていない隠れたモーターの仕上がりや、周回・まわり足から想定されるイン残りの確率、またはセンター・アウトからの差し・まくり展開の因果関係を詳細かつ論理的に論述した上で、最終的な本命、対抗、穴、消し、推奨買い目（3連単）を導き出してください。`;
+            } 
+            else if (ai === 'Gemini') {
+                prompt += `【分析出力制約】
+6艇すべてのデータを網羅的に比較分析し、データ整理を重視した表組み、あるいは構造化された形式で分析を出力してください。
+特に、気配（◎○△×）と展示タイム順位の矛盾（例：気配×なのに展示1位など）を突いた多角的な検証を行い、最も期待値の高い推奨買い目を本命・穴に分けて提示してください。`;
+            } 
+            else if (ai === 'Grok') {
+                prompt += `【分析出力制約】
+オッズに反映されにくい「人気の盲点」や「妙味のある高回収率候補」を炙り出すことに特化して分析してください。
+インの過剰人気を疑う要素、または展示STが先行しているにもかかわらず軽視されているダッシュ勢など、高配当・穴重視の展開シナリオを最優先に作成し、一撃回収を狙える推奨買い目を出力してください。`;
+            }
+
+            // クリップボードへコピー
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(prompt).then(() => {
+                    showToast(`${ai}用プロンプトをコピー！`);
+                }).catch(err => {
+                    fallbackCopy(prompt, ai);
+                });
+            } else {
+                fallbackCopy(prompt, ai);
+            }
+        });
+
+        // 旧型iOS/Safari用フォールバックコピー
+        function fallbackCopy(text, ai) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed"; 
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(`${ai}用プロンプトをコピー！`);
+            } catch (err) {
+                alert('コピーに失敗しました。手動で選択してコピーしてください:\n\n' + text);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        // --- 初期化起動 ---
+        window.addEventListener('DOMContentLoaded', () => {
+            renderAllData();
+            bindAutoSave();
+        });
+    </script>
+</body>
+</html>
